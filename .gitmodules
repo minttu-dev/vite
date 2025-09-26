@@ -1,4 +1,0 @@
-[submodule "style"]
-	path = style
-	url = git@gitlab.com:omnifi/minttu/style/core.git
-	branch = feature/typography
