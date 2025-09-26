@@ -20,5 +20,8 @@
 		"proseWrap": "preserve",
 		"include": ["./**/*.js", "./**/*.json", "./**/*.ts"],
 		"exclude": []
+	},
+	"imports": {
+		"vite": "npm:vite@^7.1.7"
 	}
 }

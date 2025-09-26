@@ -4,6 +4,8 @@
  * Multi-plugin architecture for CSS processing with proper SSR support.
  */
 
+import type { Plugin } from "vite";
+
 /**
  * Configuration options for the Minttu Vite plugin.
  */
@@ -20,18 +22,6 @@ interface MinttuOptions {
 	development?: boolean;
 }
 
-/**
- * Vite plugin interface following standard Vite plugin conventions.
- */
-interface VitePlugin {
-	name: string;
-	enforce?: "pre" | "post";
-	apply?: "serve" | "build";
-	config?: (config: unknown, options: { command: string }) => void;
-	configResolved?: (config: unknown) => void;
-	configureServer?: (server: unknown) => void;
-	transform?: (src: string, id: string, options?: unknown) => Promise<{ code: string; map?: string } | null> | { code: string; map?: string } | null;
-}
 
 /**
  * Mapping of import paths to CSS minified files in the lib directory.
@@ -60,8 +50,8 @@ function isPotentialCssRootFile(id: string): boolean {
 	if (id.includes("/.vite/")) return false;
 
 	const extension = getExtension(id);
-	const isCssFile =
-		(extension === "css" || id.includes("&lang.css") || INLINE_STYLE_ID_RE.test(id)) &&
+	const isCssFile = (extension === "css" || id.includes("&lang.css") ||
+		INLINE_STYLE_ID_RE.test(id)) &&
 		!SPECIAL_QUERY_RE.test(id) &&
 		!COMMON_JS_PROXY_RE.test(id);
 
@@ -80,7 +70,8 @@ function getExtension(id: string): string {
  * Ensures Minttu styles are built if needed and reads CSS content from minified files.
  */
 function loadMinttuCSS(importPath: string, corePath: string): string {
-	const filename = MINTTU_FILE_MAPPING[importPath as keyof typeof MINTTU_FILE_MAPPING];
+	const filename =
+		MINTTU_FILE_MAPPING[importPath as keyof typeof MINTTU_FILE_MAPPING];
 	if (!filename) {
 		return `/* Minttu Styles for ${importPath} - no mapping found */\n`;
 	}
@@ -93,7 +84,9 @@ function loadMinttuCSS(importPath: string, corePath: string): string {
 		return content;
 	} catch (error) {
 		if (error instanceof Deno.errors.NotFound) {
-			console.log(`[minttu-vite] ${filename} not found, triggering build...`);
+			console.log(
+				`[minttu-vite] ${filename} not found, triggering build...`,
+			);
 
 			// Try to build the styles
 			try {
@@ -104,30 +97,44 @@ function loadMinttuCSS(importPath: string, corePath: string): string {
 					stderr: "piped",
 				});
 
-				const { success, stdout, stderr } = buildProcess.outputSync();
+				const { success, stderr } = buildProcess.outputSync();
 
 				if (success) {
-					console.log(`[minttu-vite] Successfully built Minttu styles`);
+					console.log(
+						`[minttu-vite] Successfully built Minttu styles`,
+					);
 
 					// Try reading the file again after build
 					try {
 						const content = Deno.readTextFileSync(filePath);
 						return content;
 					} catch (readError) {
-						console.error(`[minttu-vite] Error reading ${filename} after build:`, readError);
+						console.error(
+							`[minttu-vite] Error reading ${filename} after build:`,
+							readError,
+						);
 						return `/* Minttu Styles for ${importPath} - post-build read error */\n`;
 					}
 				} else {
 					const stderrText = new TextDecoder().decode(stderr);
-					console.error(`[minttu-vite] Build failed for ${importPath}:`, stderrText);
+					console.error(
+						`[minttu-vite] Build failed for ${importPath}:`,
+						stderrText,
+					);
 					return `/* Minttu Styles for ${importPath} - build failed */\n`;
 				}
 			} catch (buildError) {
-				console.error(`[minttu-vite] Error running build for ${importPath}:`, buildError);
+				console.error(
+					`[minttu-vite] Error running build for ${importPath}:`,
+					buildError,
+				);
 				return `/* Minttu Styles for ${importPath} - build process error */\n`;
 			}
 		} else {
-			console.error(`[minttu-vite] Error reading ${importPath} from ${filePath}:`, error);
+			console.error(
+				`[minttu-vite] Error reading ${importPath} from ${filePath}:`,
+				error,
+			);
 			return `/* Minttu Styles for ${importPath} - file read error */\n`;
 		}
 	}
@@ -139,7 +146,7 @@ function loadMinttuCSS(importPath: string, corePath: string): string {
  * @param options - Configuration options for plugin behavior
  * @returns Vite plugin object
  */
-function createMinttuPlugin(options: MinttuOptions = {}): VitePlugin {
+function createMinttuPlugin(options: MinttuOptions = {}): Plugin {
 	const { development = false } = options;
 
 	// Determine the path to the core directory relative to this plugin file
@@ -150,14 +157,16 @@ function createMinttuPlugin(options: MinttuOptions = {}): VitePlugin {
 		name: "@minttu/vite",
 		enforce: "pre",
 
-		configResolved(config: unknown): void {
+		configResolved(_config: unknown): void {
 			console.log("[minttu-vite] configResolved called");
 			if (development) {
-				console.log("[minttu-vite] Development mode enabled in configResolved");
+				console.log(
+					"[minttu-vite] Development mode enabled in configResolved",
+				);
 			}
 		},
 
-		configureServer(server: unknown): void {
+		configureServer(_server: unknown): void {
 			console.log("[minttu-vite] configureServer called");
 		},
 
@@ -171,7 +180,9 @@ function createMinttuPlugin(options: MinttuOptions = {}): VitePlugin {
 
 			if (id.startsWith("minttu/")) {
 				const subpath = id.replace("minttu/", "");
-				console.log(`[minttu-vite] Resolving minttu subpath: ${subpath}`);
+				console.log(
+					`[minttu-vite] Resolving minttu subpath: ${subpath}`,
+				);
 				return `virtual:minttu-${subpath}`;
 			}
 
@@ -189,29 +200,48 @@ function createMinttuPlugin(options: MinttuOptions = {}): VitePlugin {
 			if (id.startsWith("virtual:minttu-")) {
 				const subpath = id.replace("virtual:minttu-", "");
 				const importPath = `minttu/${subpath}`;
-				console.log(`[minttu-vite] Loading ${importPath} CSS from bundle`);
+				console.log(
+					`[minttu-vite] Loading ${importPath} CSS from bundle`,
+				);
 				return loadMinttuCSS(importPath, corePath);
 			}
 
 			return null;
 		},
 
-		async transform(src: string, id: string, options?: unknown): Promise<{ code: string; map?: string } | null> {
+		// deno-lint-ignore require-await
+		async transform(
+			src: string,
+			id: string,
+			_options?: unknown,
+		): Promise<{ code: string; map?: string } | null> {
 			// Debug: log ALL transform calls to understand what files Vite is processing
 			console.log(`[minttu-vite] Transform called with id: ${id}`);
 
 			if (id.endsWith(".css")) {
 				console.log(`[minttu-vite] CSS file detected: ${id}`);
-				console.log(`[minttu-vite] isPotentialCssRootFile: ${isPotentialCssRootFile(id)}`);
-				console.log(`[minttu-vite] File content preview: ${src.substring(0, 100)}...`);
-				console.log(`[minttu-vite] Contains minttu import: ${src.includes("@import \"minttu")}`);
+				console.log(
+					`[minttu-vite] isPotentialCssRootFile: ${
+						isPotentialCssRootFile(id)
+					}`,
+				);
+				console.log(
+					`[minttu-vite] File content preview: ${
+						src.substring(0, 100)
+					}...`,
+				);
+				console.log(
+					`[minttu-vite] Contains minttu import: ${
+						src.includes('@import "minttu')
+					}`,
+				);
 			}
 
 			if (!isPotentialCssRootFile(id)) {
 				return null;
 			}
 
-			if (!src.includes("@import \"minttu")) {
+			if (!src.includes('@import "minttu')) {
 				return null;
 			}
 
@@ -220,16 +250,21 @@ function createMinttuPlugin(options: MinttuOptions = {}): VitePlugin {
 			let transformedCSS = src;
 			const importRegex = /@import\s+["']minttu(?:\/([^"']+))?["']\s*;?/g;
 
-			transformedCSS = transformedCSS.replace(importRegex, (match, subpath) => {
-				const importPath = subpath ? `minttu/${subpath}` : "minttu";
-				const bundleCSS = loadMinttuCSS(importPath, corePath);
+			transformedCSS = transformedCSS.replace(
+				importRegex,
+				(match, subpath) => {
+					const importPath = subpath ? `minttu/${subpath}` : "minttu";
+					const bundleCSS = loadMinttuCSS(importPath, corePath);
 
-				if (development) {
-					console.log(`[minttu-vite] Replacing ${match} with CSS from ${importPath} bundle`);
-				}
+					if (development) {
+						console.log(
+							`[minttu-vite] Replacing ${match} with CSS from ${importPath} bundle`,
+						);
+					}
 
-				return bundleCSS;
-			});
+					return bundleCSS;
+				},
+			);
 
 			return {
 				code: transformedCSS,
